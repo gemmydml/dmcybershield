@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 
+const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 export default function Login() {
   const navigate = useNavigate();
 
@@ -26,34 +28,38 @@ export default function Login() {
     setMessage("");
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/login", {
+      const response = await fetch(`${API}/api/auth/login`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
-      if (!response.ok || !data.success) {
-        setMessage(data.message || "Login failed");
-        setLoading(false);
+      if (!response.ok) {
+        setMessage(data.message || data.error || "Login failed");
         return;
       }
 
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
+      const token = data.token || data.accessToken || data.data?.token;
+      if (!token) {
+        setMessage(data.message || "Login failed. No token returned.");
+        return;
+      }
 
-      const destination = data.user?.role === "admin" ? "/admin" : "/dashboard";
+      localStorage.setItem("token", token);
+      const user = data.user || data.data?.user || null;
+      if (user) localStorage.setItem("user", JSON.stringify(user));
+
+      const role = user?.role || data.role;
+      const destination = String(role || "").toLowerCase() === "admin" ? "/admin" : "/dashboard";
       navigate(destination, { replace: true });
-
     } catch (err) {
       console.error(err);
-      setMessage("Backend server is not running.");
+      setMessage("Unable to connect to the server.");
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   }
 
   return (
